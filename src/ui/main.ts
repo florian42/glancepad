@@ -7,8 +7,10 @@ import { HidTransport } from "../device/hidtransport.js";
 import {
   createHyprlandFocuser,
   createMacFocuser,
+  hyprlandDesktopAppFocused,
   readHostSessionId,
   readLastFocusedAt,
+  readSelectedDesktopSession,
 } from "../focus/index.js";
 import { SimulatedDevice } from "../simulator/index.js";
 import { configPath, loadConfig, mergeTalkCommands } from "./config.js";
@@ -67,6 +69,14 @@ const server = await startSimulatorServer(device, {
   hostSessionOf: (pid) => readHostSessionId(pid),
   // The app records each selection of a session in its own record.
   desktopFocusedAt: (hostSessionId) => readLastFocusedAt(hostSessionId),
+  // A session on the screen is read at once. The active window comes
+  // from Hyprland. macOS has no implementation.
+  ...(process.platform === "darwin"
+    ? {}
+    : {
+        desktopSelected: () => readSelectedDesktopSession(),
+        desktopAppFocused: () => hyprlandDesktopAppFocused(),
+      }),
   ...(hardware === undefined ? {} : { hardware }),
 });
 

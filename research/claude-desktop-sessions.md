@@ -229,19 +229,44 @@ glancepad reads the record, not the log, because the record is JSON.
 session once a second. The first value that the watch sees is the
 baseline. A later, larger value sends the `read` event.
 
+### The session on the screen
+
+A turn can end while the user looks at the session. No new selection
+occurs then, so the field does not change. A second rule covers this
+case. It follows the vendor rule in
+[codex-micro-state-machines.md](codex-micro-state-machines.md),
+section 3: selected, and window focused.
+
+- The selected session is the record with the latest
+  `lastFocusedAt` (`readSelectedDesktopSession`).
+- The window has focus when `hyprctl activewindow -j` shows the class
+  `com.anthropic.Claude` (`hyprlandDesktopAppFocused`).
+- While both are true for an unread session, the watch sends the
+  `read` event.
+
+**Verified, 2026-11-30.** `pnpm sim` on port 4198, the app window
+active, two sessions reported with a `Stop` each. The selected
+session went from `unread` to `idle` in less than 3 seconds. The
+other session stayed `unread`. The read of the selected session took
+9 milliseconds with 36 records in the store.
+
 **Limits.**
 
-- A turn that ends while the user looks at the session stays
-  `unread`. No new selection occurs, so the field does not change. The
-  vendor rule (selected, and window focused) needs the active window
-  of the window system. That is not built.
-- A selection in the first second after the turn end can be the
-  baseline. The key then stays `unread`.
+- The app does not record that the user left a session for a
+  different view, for example the new-session view. The log shows
+  `sessionId=null` then, and the record keeps its time. The last
+  selected session is then read while the app window has focus,
+  although it is not on the screen.
+- The watch reads `lastFocusedAt` no earlier than the file time of a
+  record. This holds because the app writes the time into the file.
+- macOS has no active-window check. Only the new-selection rule
+  applies there.
 - The field is an internal detail of the app. When an update removes
   it, the key stays `unread` until a tap, as before.
 
 **Not verified:** a click in the sidebar (we used the link; the log
 line is the same in older entries for both); whether window focus
-alone changes the field; a pop-out window or a split view; the record
+alone changes the field; a pop-out window or a split view; the second
+rule with the app window not active (unit tests only); the record
 path on macOS (`~/Library/Application Support/Claude/…` is the usual
 place, and we did not read it); a physical keypad in this check.

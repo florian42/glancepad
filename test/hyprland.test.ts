@@ -5,6 +5,7 @@
 import { describe, expect, it } from "vitest";
 import {
   createHyprlandFocuser,
+  hyprlandDesktopAppFocused,
   parseClients,
   pickClient,
 } from "../src/focus/index.js";
@@ -177,5 +178,29 @@ describe("the Hyprland focuser, for a Claude Desktop session", () => {
       focused: false,
       reason: "no Claude Desktop window",
     });
+  });
+});
+
+describe("hyprlandDesktopAppFocused", () => {
+  const answer = (text: string) => async (args: readonly string[]) => {
+    expect(args).toEqual(["activewindow", "-j"]);
+    return text;
+  };
+
+  it("is true when the active window is the Claude Desktop app", async () => {
+    const active = JSON.stringify({ class: "com.anthropic.Claude" });
+    expect(await hyprlandDesktopAppFocused(answer(active))).toBe(true);
+  });
+
+  it("is false for another window, no window, and a failure", async () => {
+    const other = JSON.stringify({ class: "kitty" });
+    expect(await hyprlandDesktopAppFocused(answer(other))).toBe(false);
+    expect(await hyprlandDesktopAppFocused(answer("{}"))).toBe(false);
+    expect(await hyprlandDesktopAppFocused(answer("Invalid"))).toBe(false);
+    expect(
+      await hyprlandDesktopAppFocused(async () => {
+        throw new Error("no hyprctl");
+      }),
+    ).toBe(false);
   });
 });

@@ -2,7 +2,7 @@
 // `lastFocusedAt` to its session record when the user selects the
 // session: see research/claude-desktop-sessions.md, section 4.
 
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, utimes, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -10,6 +10,7 @@ import {
   createReadWatch,
   desktopStoreDir,
   readLastFocusedAt,
+  readSelectedDesktopSession,
 } from "../src/focus/index.js";
 
 const HOST = "local_01234567-89ab-4cde-8f01-23456789abcd";
@@ -111,5 +112,88 @@ describe("createReadWatch", () => {
     times.set(HOST, 200);
     await watch.check([session]);
     expect(read).toEqual(["s1"]);
+  });
+});
+
+describe("readSelectedDesktopSession", () => {
+  const record = async (
+    root: string,
+    id: string,
+    lastFocusedAt: number | undefined,
+    writtenAtMs: number,
+  ) => {
+    const file = join(root, "a", "o", `${id}.json`);
+    await writeFile(file, JSON.stringify({ sessionId: id, lastFocusedAt }));
+    await utimes(file, writtenAtMs / 1000, writtenAtMs / 1000);
+  };
+
+  it("returns the session with the latest selection", async () => {
+    dir = await mkdtemp(join(tmpdir(), "glancepad-"));
+    await mkdir(join(dir, "a", "o"), { recursive: true });
+    // OTHER was written later, but HOST was selected later.
+    await record(dir, HOST, 5000, 6000);
+    await record(dir, OTHER, 3000, 9000);
+    await writeFile(join(dir, "a", "o", "notes.json"), "{}");
+    expect(await readSelectedDesktopSession(dir)).toBe(HOST);
+  });
+
+  it("returns nothing with no record that has a time", async () => {
+    dir = await mkdtemp(join(tmpdir(), "glancepad-"));
+    await mkdir(join(dir, "a", "o"), { recursive: true });
+    await record(dir, HOST, undefined, 6000);
+    expect(await readSelectedDesktopSession(dir)).toBeUndefined();
+    expect(
+      await readSelectedDesktopSession(join(dir, "absent")),
+    ).toBeUndefined();
+  });
+});
+
+describe("createReadWatch, with the selected session and the app focus", () => {
+  const session = { sessionId: "s1", hostSessionId: HOST };
+
+  const watchWith = (state: { selected?: string; appFocused: boolean }) => {
+    const read: string[] = [];
+    let asked = 0;
+    const watch = createReadWatch({
+      focusedAt: async () => 100,
+      selected: async () => {
+        asked += 1;
+        return state.selected;
+      },
+      appFocused: async () => state.appFocused,
+      markRead: (sessionId) => {
+        read.push(sessionId);
+      },
+    });
+    return { watch, read, asked: () => asked };
+  };
+
+  it("marks the selected session as read while the app has focus", async () => {
+    const { watch, read } = watchWith({ selected: HOST, appFocused: true });
+    await watch.check([session]);
+    expect(read).toEqual(["s1"]);
+  });
+
+  it("waits until the app gets focus", async () => {
+    const state = { selected: HOST, appFocused: false };
+    const { watch, read } = watchWith(state);
+    await watch.check([session]);
+    expect(read).toEqual([]);
+    state.appFocused = true;
+    await watch.check([session]);
+    expect(read).toEqual(["s1"]);
+  });
+
+  it("leaves a session that is not the selected one", async () => {
+    const { watch, read } = watchWith({ selected: OTHER, appFocused: true });
+    await watch.check([session]);
+    await watch.check([session]);
+    expect(read).toEqual([]);
+  });
+
+  it("asks nothing with no unread session", async () => {
+    const { watch, asked } = watchWith({ selected: HOST, appFocused: true });
+    await watch.check([]);
+    expect(asked()).toBe(0);
   });
 });

@@ -374,9 +374,12 @@ stays where it is. A failed focus writes one line to the log.
 A Claude Desktop session is marked as read with no press also.
 glancepad reads the time `lastFocusedAt` from the session record of
 the app, once a second, while the key is `unread`. When you select the
-session in the app, the time changes and the key goes to `idle`. A
-turn that ends while you look at the session stays `unread`, because
-no new selection occurs. A terminal session has no such signal.
+session in the app, the time changes and the key goes to `idle`. On
+Hyprland, a turn that ends while you look at the session goes to
+`idle` also: the session is the selected one, and the app window has
+the focus. The app does not record that you left a session for a
+different view. The last selected session is thus read while the app
+window has the focus. A terminal session has no such signal.
 
 Limits for a Claude Desktop session: a session in a pop-out window is
 not tested. The link and the record file are not documented by the

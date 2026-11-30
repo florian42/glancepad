@@ -135,6 +135,13 @@ export interface SimulatorServerOptions {
   readonly desktopFocusedAt?: (
     hostSessionId: string,
   ) => Promise<number | undefined>;
+  /**
+   * The session that the user selected last in the Claude Desktop
+   * app, and whether the app window has the focus. With both, a turn
+   * that ends while the user looks at the session is read at once.
+   */
+  readonly desktopSelected?: () => Promise<string | undefined>;
+  readonly desktopAppFocused?: () => Promise<boolean>;
   /** False asks for a double tap. Default is true. */
   readonly singleTapAgentKeys?: boolean;
   /**
@@ -283,6 +290,12 @@ export async function startSimulatorServer(
       ? undefined
       : createReadWatch({
           focusedAt: options.desktopFocusedAt,
+          ...(options.desktopSelected === undefined
+            ? {}
+            : { selected: options.desktopSelected }),
+          ...(options.desktopAppFocused === undefined
+            ? {}
+            : { appFocused: options.desktopAppFocused }),
           markRead: async (sessionId) => {
             if (!closed) await applySession({ kind: "read", sessionId });
           },

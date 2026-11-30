@@ -75,6 +75,22 @@ const procParentOf = async (pid: number): Promise<number | undefined> => {
   }
 };
 
+/**
+ * True while the active window is the Claude Desktop app. False for
+ * no window and for any failure.
+ */
+export async function hyprlandDesktopAppFocused(
+  hyprctl: (args: readonly string[]) => Promise<string> = runHyprctl,
+): Promise<boolean> {
+  try {
+    const active: unknown = JSON.parse(await hyprctl(["activewindow", "-j"]));
+    if (typeof active !== "object" || active === null) return false;
+    return (active as Record<string, unknown>).class === DESKTOP_WINDOW_CLASS;
+  } catch {
+    return false;
+  }
+}
+
 /** Parses `hyprctl clients -j`. Entries without an address are dropped. */
 export function parseClients(text: string): HyprlandClient[] {
   let value: unknown;
