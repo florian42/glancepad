@@ -191,3 +191,57 @@ Desktop session on Linux by a documented way. The nearest alternatives:
 **The owner can confirm one thing:** whether the composer of the Code
 tab shows a microphone button on this machine. If it does, the
 documentation is out of date, and the question opens again.
+
+## 4. The app records each selection of a session
+
+Date: 2026-11-30. Claude Desktop on the same machine. Tracking: the
+gap "nothing marks a session as read" in
+[claude-code-session-signals.md](claude-code-session-signals.md).
+
+**Verified: the session record of the app has a `lastFocusedAt`
+field.** The record is place 3 of section 2. The value is a time in
+milliseconds.
+
+**Verified: the app writes the field when it selects the session.**
+We opened the link of a session that was not selected. Its
+`lastFocusedAt` changed to a time 0.7 seconds after the link. We then
+opened the link of the first session, and its field changed too.
+
+**Verified: the app log has a line for the same moment.**
+`~/.config/Claude/logs/main.log` got
+`LocalSessions.setFocusedSession: sessionId=local_<uuid>` each time.
+glancepad reads the record, not the log, because the record is JSON.
+
+**Verified: glancepad marks the session as read from this field.**
+`pnpm sim` on port 4198, with one session reported through the
+`x-glancepad-host-session` header:
+
+| Step | Status of `AG00` in `GET /state` |
+|---|---|
+| `SessionStart`, `UserPromptSubmit`, `Stop` | `unread` |
+| 3 seconds later, no selection | `unread` |
+| The link of the session, then 3 seconds | `idle` |
+
+### Implementation
+
+`readLastFocusedAt` and `createReadWatch` are in
+`src/focus/desktopread.ts`. The server checks each unread Desktop
+session once a second. The first value that the watch sees is the
+baseline. A later, larger value sends the `read` event.
+
+**Limits.**
+
+- A turn that ends while the user looks at the session stays
+  `unread`. No new selection occurs, so the field does not change. The
+  vendor rule (selected, and window focused) needs the active window
+  of the window system. That is not built.
+- A selection in the first second after the turn end can be the
+  baseline. The key then stays `unread`.
+- The field is an internal detail of the app. When an update removes
+  it, the key stays `unread` until a tap, as before.
+
+**Not verified:** a click in the sidebar (we used the link; the log
+line is the same in older entries for both); whether window focus
+alone changes the field; a pop-out window or a split view; the record
+path on macOS (`~/Library/Application Support/Claude/…` is the usual
+place, and we did not read it); a physical keypad in this check.

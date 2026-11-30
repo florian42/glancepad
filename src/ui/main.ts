@@ -8,6 +8,7 @@ import {
   createHyprlandFocuser,
   createMacFocuser,
   readHostSessionId,
+  readLastFocusedAt,
 } from "../focus/index.js";
 import { SimulatedDevice } from "../simulator/index.js";
 import { configPath, loadConfig, mergeTalkCommands } from "./config.js";
@@ -64,6 +65,8 @@ const server = await startSimulatorServer(device, {
       : createHyprlandFocuser(),
   // A Claude Desktop session keeps its app session id in its record.
   hostSessionOf: (pid) => readHostSessionId(pid),
+  // The app records each selection of a session in its own record.
+  desktopFocusedAt: (hostSessionId) => readLastFocusedAt(hostSessionId),
   ...(hardware === undefined ? {} : { hardware }),
 });
 

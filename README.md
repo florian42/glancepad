@@ -371,6 +371,13 @@ Each session selects its path by what it reported:
 A session that sent no process id is marked as read, and its window
 stays where it is. A failed focus writes one line to the log.
 
+A Claude Desktop session is marked as read with no press also.
+glancepad reads the time `lastFocusedAt` from the session record of
+the app, once a second, while the key is `unread`. When you select the
+session in the app, the time changes and the key goes to `idle`. A
+turn that ends while you look at the session stays `unread`, because
+no new selection occurs. A terminal session has no such signal.
+
 Limits for a Claude Desktop session: a session in a pop-out window is
 not tested. The link and the record file are not documented by the
 vendor, and they can change with an app update.

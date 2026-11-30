@@ -31,6 +31,8 @@ export interface AgentTaps {
   setProcess(sessionId: string, pid: number): void;
   /** Records the Claude Desktop session id that a session reported. */
   setDesktopSession(sessionId: string, hostSessionId: string): void;
+  /** The Claude Desktop session id of a session, when it reported one. */
+  desktopSession(sessionId: string): string | undefined;
   /** Drops the handles of a session that ended. */
   forget(sessionId: string): void;
   /**
@@ -79,6 +81,7 @@ export function createAgentTaps(options: AgentTapsOptions): AgentTaps {
     setDesktopSession: (sessionId, hostSessionId) => {
       desktopSessions.set(sessionId, hostSessionId);
     },
+    desktopSession: (sessionId) => desktopSessions.get(sessionId),
     forget: (sessionId) => {
       processes.delete(sessionId);
       desktopSessions.delete(sessionId);

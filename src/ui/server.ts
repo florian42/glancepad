@@ -18,7 +18,9 @@ import { teeTransport } from "../device/tee.js";
 import type { DeviceTransport } from "../device/transport.js";
 import {
   createAgentTaps,
+  createReadWatch,
   parseHostSessionId,
+  type UnreadDesktopSession,
   type WindowFocuser,
 } from "../focus/index.js";
 import { parseModEvent, toSessionEvent } from "../mods/index.js";
@@ -125,6 +127,14 @@ export interface SimulatorServerOptions {
    * session that sent a process id only. Default: none.
    */
   readonly hostSessionOf?: (pid: number) => Promise<string | undefined>;
+  /**
+   * Reads when the user last selected a session in the Claude Desktop
+   * app. An unread session then becomes read with no tap. Default:
+   * none.
+   */
+  readonly desktopFocusedAt?: (
+    hostSessionId: string,
+  ) => Promise<number | undefined>;
   /** False asks for a double tap. Default is true. */
   readonly singleTapAgentKeys?: boolean;
   /**
@@ -264,6 +274,31 @@ export async function startSimulatorServer(
   const stopKeys = onKeyEvent(transport, ({ key, act }) => {
     void taps.key(key, act);
   });
+
+  // A session that the user selects in the Claude Desktop app is
+  // read also. The check runs with the liveness check.
+  let closed = false;
+  const readWatch =
+    options.desktopFocusedAt === undefined
+      ? undefined
+      : createReadWatch({
+          focusedAt: options.desktopFocusedAt,
+          markRead: async (sessionId) => {
+            if (!closed) await applySession({ kind: "read", sessionId });
+          },
+        });
+  const unreadDesktopSessions = (): UnreadDesktopSession[] => {
+    const unread: UnreadDesktopSession[] = [];
+    for (const sessionId of feedState().sessionIds) {
+      if (sessionId === null) continue;
+      if (sessions.get(sessionId)?.status !== "unread") continue;
+      const hostSessionId = taps.desktopSession(sessionId);
+      if (hostSessionId !== undefined)
+        unread.push({ sessionId, hostSessionId });
+    }
+    return unread;
+  };
+  let readCheck: Promise<void> | undefined;
 
   const wss = new WebSocketServer({ noServer: true });
 
@@ -479,13 +514,24 @@ export async function startSimulatorServer(
       () => undefined,
       () => undefined,
     );
+    // One check at a time. A slow disk must not stack the checks.
+    if (readWatch !== undefined && readCheck === undefined) {
+      readCheck = readWatch
+        .check(unreadDesktopSessions())
+        .catch(() => undefined)
+        .finally(() => {
+          readCheck = undefined;
+        });
+    }
   }, options.livenessIntervalMs ?? 1000);
 
   return {
     port,
     applySession,
     close: async () => {
+      closed = true;
       clearInterval(liveness);
+      await readCheck;
       talk.close();
       stopKeys();
       host.close();

@@ -58,12 +58,15 @@ const until = async (check: () => Promise<boolean> | boolean) => {
 async function start(
   focuser: WindowFocuser,
   hostSessionOf?: (pid: number) => Promise<string | undefined>,
+  desktopFocusedAt?: (hostSessionId: string) => Promise<number | undefined>,
 ): Promise<WebSocket> {
   server = await startSimulatorServer(new SimulatedDevice(), {
     port: 0,
     sendCooldownMs: 0,
+    livenessIntervalMs: 10,
     focuser,
     ...(hostSessionOf === undefined ? {} : { hostSessionOf }),
+    ...(desktopFocusedAt === undefined ? {} : { desktopFocusedAt }),
   });
   const socket = new WebSocket(`ws://127.0.0.1:${server.port}/ws`);
   await new Promise((resolve, reject) => {
@@ -237,5 +240,45 @@ describe("a tap on an agent key", () => {
     tap(socket, "AG00");
     await until(() => calls.length === 1);
     expect(calls).toEqual(["process 4321"]);
+  });
+});
+
+describe("a session that the user selects in the Claude Desktop app", () => {
+  const HOST = "local_01234567-89ab-4cde-8f01-23456789abcd";
+  const noFocus: WindowFocuser = {
+    focusDesktopSession: notExpected,
+    focusProcess: notExpected,
+  };
+
+  it("turns from unread into idle with no tap", async () => {
+    let focusedAt = 100;
+    const asked: string[] = [];
+    await start(noFocus, undefined, async (hostSessionId) => {
+      asked.push(hostSessionId);
+      return focusedAt;
+    });
+    await post("SessionStart", "s1", { "x-glancepad-host-session": HOST });
+    await post("UserPromptSubmit", "s1");
+    await post("Stop", "s1");
+    await until(() => asked.length >= 2);
+    expect((await statuses())[0]).toBe("unread");
+
+    focusedAt = 200;
+    await until(async () => (await statuses())[0] === "idle");
+    expect(new Set(asked)).toEqual(new Set([HOST]));
+  });
+
+  it("does not read the record of a terminal session", async () => {
+    let asked = 0;
+    await start(noFocus, undefined, async () => {
+      asked += 1;
+      return 100;
+    });
+    await post("SessionStart", "s1", { "x-glancepad-pid": "4321" });
+    await post("UserPromptSubmit", "s1");
+    await post("Stop", "s1");
+    await new Promise((resolve) => setTimeout(resolve, 60));
+    expect(asked).toBe(0);
+    expect((await statuses())[0]).toBe("unread");
   });
 });

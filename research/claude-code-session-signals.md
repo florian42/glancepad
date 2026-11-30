@@ -76,6 +76,10 @@ every time.
    for now: `unread` stays until the next prompt, the session ends, or
    the user taps the agent key (roadmap priority 3). The tap is
    implemented: see [session-window-handle.md](session-window-handle.md).
+   Update 2026-11-30: a session of the Claude Desktop app does have a
+   view signal. The app records each selection, and glancepad reads
+   it: see [claude-desktop-sessions.md](claude-desktop-sessions.md),
+   section 4. A terminal session still has none.
 6. **A crashed session never sends `SessionEnd`.** Its slot would stay lit
    forever. Liveness needs a check outside the hooks. Candidates are the
    parent process ID of the hook command, and the modification time of
